@@ -629,6 +629,20 @@ function rentDue_(c, month) {
   return inCycle_(c && c.rent, c && c.anchor, month);
 }
 
+/* 這個月是不是「有另外指定的超出結算月」（季／半年／自己挑月份…）。
+   每月都算超出、或不計的，不會讓不寄租金的月份變成要寄單。 */
+function overSettle_(c, month) {
+  const spec = parseCycle_(c && c.over);
+  if (spec.type === "none") return false;
+  if (spec.type === "every" && spec.n === 1) return false;
+  return inCycle_(c && c.over, c && c.anchor, month);
+}
+
+/* 這個月要不要出單：租金月 或 超出結算月，任一個是就要出 */
+function billDue_(c, month) {
+  return rentDue_(c, month) || overSettle_(c, month);
+}
+
 /* 這個月這個客戶要不要結超出。每個月都算的回傳 null（不用特別標） */
 function overInfo_(c, month) {
   const spec = parseCycle_(c && c.over);
@@ -706,7 +720,11 @@ function billTags_(c, month) {
     }
   }, text);
   const st = sendTag_(c);
-  if (!rentDue_(c, month)) return [st, pill("本月不寄單", "#eee", C.muted)];
+  if (!rentDue_(c, month)) {
+    // 不是租金月，但剛好是超出結算月 → 還是要出單（只結超出）
+    if (overSettle_(c, month)) return [st, pill("本月只結超出", C.warnBg, C.warn)];
+    return [st, pill("本月不寄單", "#eee", C.muted)];
+  }
   const o = overInfo_(c, month);
   return [st, o ? pill(o.text, o.settle ? C.warnBg : C.blueBg, o.settle ? C.warn : C.blue) : null];
 }
@@ -2054,7 +2072,7 @@ function App() {
     const isHand = c.send === "親送"; // 親送：開單 → 繳回；其他：開單 → 送達
     const noNeed = !isHand; // 保留舊欄位名稱：只有親送需要繳回
     // 租金不是每個月寄的客戶,不是他的月份就完全不列入(不催、不算逾期、不進統計)
-    if (!rentDue_(c, month)) return {
+    if (!billDue_(c, month)) return {
       none: true,
       skip: true,
       lead,
@@ -4653,7 +4671,7 @@ function App() {
         marginBottom: 12,
         lineHeight: 1.7
       }
-    }, "租金單：", rentDesc, "；超出結算：", overDesc, "。不用寄單的月份，單據管理不會催，會標「本月不寄單」。"), /*#__PURE__*/React.createElement("span", {
+    }, "租金單：", rentDesc, "；超出結算：", overDesc, "。租金月和超出結算月都會出單（只有超出的月份標「本月只結超出」）；兩個都不是的月份才標「本月不寄單」，單據管理不會催。"), /*#__PURE__*/React.createElement("span", {
       style: lbl
     }, "\u5099\u8A3B"), /*#__PURE__*/React.createElement("textarea", {
       value: f.memo,
